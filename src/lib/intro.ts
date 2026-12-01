@@ -171,6 +171,7 @@ export function startIntro(root: HTMLElement, poem: IntroPoem, cfg: IntroConfig,
     const ms = reduce ? 0 : fast ? 600 : cfg.dissolveSeconds * 1000;
     root.style.setProperty('--dissolve', `${ms}ms`);
     root.classList.add('leaving');
+    fadeAudio(ms);
     window.setTimeout(() => {
       root.hidden = true;
       document.documentElement.classList.remove('intro-open');
@@ -205,6 +206,7 @@ export function startIntro(root: HTMLElement, poem: IntroPoem, cfg: IntroConfig,
 
   const setPaused = (p: boolean) => {
     paused = p;
+    syncAudio();
     pauseBtn.setAttribute('aria-pressed', String(p));
     pauseBtn.textContent = p ? 'resume' : 'pause';
     root.classList.toggle('paused', p);
@@ -227,7 +229,8 @@ export function startIntro(root: HTMLElement, poem: IntroPoem, cfg: IntroConfig,
     const onButton = (e.target as HTMLElement).tagName === 'BUTTON';
     if ((e.key === ' ' || e.key === 'k') && !onButton) { e.preventDefault(); setPaused(!paused); return; }
     if (e.key === 'Tab') {
-      const items = [pauseBtn, skipBtn, enterBtn].filter((b) => !b.disabled);
+      const items = [soundBtn, pauseBtn, skipBtn, enterBtn]
+  .filter((b): b is HTMLButtonElement => b !== null && !b.disabled);      
       const i = items.indexOf(document.activeElement as HTMLButtonElement);
       e.preventDefault();
       items[(i + (e.shiftKey ? items.length - 1 : 1)) % items.length].focus();
