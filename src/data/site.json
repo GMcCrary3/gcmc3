@@ -17,14 +17,14 @@
     "artwork": "work-01",
     "focus": "45% 50%"
   },
-  "intro": {
-    "enabled": true,
-    "review": true,
-    "totalSeconds": 45,
-    "holdEndSeconds": 3,
-    "skipHoldSeconds": 5,
-    "dissolveSeconds": 1.5,
-    "oncePerSession": true
+ "intro": {
+  "enabled": true,
+  "review": true,
+  "totalSeconds": 60,
+  "holdEndSeconds": 3,
+  "skipHoldSeconds": 5,
+  "dissolveSeconds": 3,
+  "oncePerSession": true
   },
   "gallery": {
     "selected": [
