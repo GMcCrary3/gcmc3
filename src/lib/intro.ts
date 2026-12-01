@@ -101,6 +101,62 @@ export function startIntro(root: HTMLElement, poem: IntroPoem, cfg: IntroConfig,
   let mode: 'typing' | 'hold' | 'leaving' = 'typing';
   let last = performance.now();
   let raf = 0;
+    /* ---- opening soundtrack ---- */
+  const audio = root.querySelector<HTMLAudioElement>('[data-intro-audio]');
+  const soundBtn = root.querySelector<HTMLButtonElement>('[data-intro-sound]');
+  let soundEnabled = false;
+
+  const syncAudio = () => {
+    if (!audio || !soundEnabled || paused || mode === 'leaving') {
+      audio?.pause();
+      return;
+    }
+
+    if (Number.isFinite(audio.duration) && elapsed / 1000 >= audio.duration) {
+      audio.pause();
+      return;
+    }
+
+    if (Math.abs(audio.currentTime - elapsed / 1000) > 0.25) {
+      audio.currentTime = elapsed / 1000;
+    }
+
+    audio.play().catch(() => {
+      soundEnabled = false;
+      soundBtn?.setAttribute('aria-pressed', 'false');
+      if (soundBtn) soundBtn.textContent = 'sound on';
+    });
+  };
+
+  soundBtn?.addEventListener('click', () => {
+    if (!audio || mode === 'leaving') return;
+    soundEnabled = !soundEnabled;
+    soundBtn.setAttribute('aria-pressed', String(soundEnabled));
+    soundBtn.textContent = soundEnabled ? 'sound off' : 'sound on';
+    syncAudio();
+  });
+
+  const fadeAudio = (ms: number) => {
+    if (!audio) return;
+    if (audio.paused || ms <= 0) {
+      audio.pause();
+      return;
+    }
+
+    const start = performance.now();
+    const volume = audio.volume;
+
+    const fade = (now: number) => {
+      const progress = Math.min(1, (now - start) / ms);
+      audio.volume = volume * (1 - progress);
+
+      if (progress < 1) requestAnimationFrame(fade);
+      else audio.pause();
+    };
+
+    requestAnimationFrame(fade);
+    window.setTimeout(() => audio.pause(), ms);
+  };
 
   const reveal = (upTo: number) => {
     while (shown < upTo) chars[shown++].classList.add('on');
