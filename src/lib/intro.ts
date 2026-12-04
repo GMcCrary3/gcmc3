@@ -5,7 +5,8 @@
  * `totalSeconds` from the first letter to the start of the dissolve: a short
  * opening beat, the poem typed with natural pauses at line and stanza breaks,
  * then a hold on the final line. Everything is driven by one clock that only
- * advances while not paused, so pause/resume is exact.
+ * advances while not paused, so pause/resume is exact. The optional
+ * soundtrack follows that clock.
  *
  * Self-contained (no imports): the same code runs on the site and in the
  * standalone review preview.
@@ -101,60 +102,62 @@ export function startIntro(root: HTMLElement, poem: IntroPoem, cfg: IntroConfig,
   let mode: 'typing' | 'hold' | 'leaving' = 'typing';
   let last = performance.now();
   let raf = 0;
-    /* ---- opening soundtrack ---- */
+  /* ---- the soundtrack, "unfinished thought" ----
+   * Silent until the visitor turns it on (browsers refuse sound before a
+   * gesture). The poem's clock is the master: the music follows it, pauses
+   * with it, stops while the tab is hidden, and fades out with the dissolve. */
   const audio = root.querySelector<HTMLAudioElement>('[data-intro-audio]');
   const soundBtn = root.querySelector<HTMLButtonElement>('[data-intro-sound]');
-  let soundEnabled = false;
+  const DRIFT = 0.3; // seconds the music may stray from the poem before it is re-aligned
+  let soundOn = false;
+  let lastSeek = -Infinity;
+  if (audio) audio.preload = 'auto'; // fetched only when the opening actually plays
 
-  const syncAudio = () => {
-    if (!audio || !soundEnabled || paused || mode === 'leaving') {
-      audio?.pause();
-      return;
-    }
-
-    if (Number.isFinite(audio.duration) && elapsed / 1000 >= audio.duration) {
-      audio.pause();
-      return;
-    }
-
-    if (Math.abs(audio.currentTime - elapsed / 1000) > 0.25) {
-      audio.currentTime = elapsed / 1000;
-    }
-
-    audio.play().catch(() => {
-      soundEnabled = false;
-      soundBtn?.setAttribute('aria-pressed', 'false');
-      if (soundBtn) soundBtn.textContent = 'sound on';
-    });
+  const align = (force = false) => {
+    if (!audio) return;
+    const want = elapsed / 1000;
+    if (!force && (Math.abs(audio.currentTime - want) <= DRIFT || performance.now() - lastSeek < 1000)) return;
+    try { audio.currentTime = want; lastSeek = performance.now(); } catch { /* not seekable yet */ }
   };
-
-  soundBtn?.addEventListener('click', () => {
-    if (!audio || mode === 'leaving') return;
-    soundEnabled = !soundEnabled;
-    soundBtn.setAttribute('aria-pressed', String(soundEnabled));
-    soundBtn.textContent = soundEnabled ? 'sound off' : 'sound on';
-    syncAudio();
-  });
+  const syncAudio = () => {
+    if (!audio) return;
+    if (!soundOn || paused || mode === 'leaving' || document.hidden) {
+      if (!audio.paused) audio.pause();
+      return;
+    }
+    align();
+    if (audio.paused) {
+      audio.play().catch((err: DOMException) => {
+        if (err?.name !== 'NotAllowedError') return; // an interrupted play() is not a refusal
+        soundOn = false;
+        if (soundBtn) soundBtn.textContent = 'sound on';
+        say('sound could not start');
+      });
+    }
+  };
+  const toggleSound = () => {
+    if (!audio || !soundBtn || mode === 'leaving') return;
+    soundOn = !soundOn;
+    soundBtn.textContent = soundOn ? 'sound off' : 'sound on';
+    say(soundOn ? 'sound on' : 'sound off');
+    syncAudio(); // inside the gesture, as iOS requires
+  };
+  soundBtn?.addEventListener('click', toggleSound);
+  audio?.addEventListener('loadedmetadata', () => { if (soundOn) align(true); });
+  const onVisibility = () => { last = performance.now(); syncAudio(); };
+  document.addEventListener('visibilitychange', onVisibility);
 
   const fadeAudio = (ms: number) => {
     if (!audio) return;
-    if (audio.paused || ms <= 0) {
-      audio.pause();
-      return;
-    }
-
+    if (audio.paused || ms <= 0) { audio.pause(); return; }
     const start = performance.now();
-    const volume = audio.volume;
-
-    const fade = (now: number) => {
-      const progress = Math.min(1, (now - start) / ms);
-      audio.volume = volume * (1 - progress);
-
-      if (progress < 1) requestAnimationFrame(fade);
-      else audio.pause();
+    const volume = audio.volume; // (iOS ignores volume: there it simply stops at the end)
+    const step = (now: number) => {
+      const k = Math.min(1, (now - start) / ms);
+      audio.volume = volume * (1 - k);
+      if (k < 1) requestAnimationFrame(step);
     };
-
-    requestAnimationFrame(fade);
+    requestAnimationFrame(step);
     window.setTimeout(() => audio.pause(), ms);
   };
 
@@ -177,6 +180,7 @@ export function startIntro(root: HTMLElement, poem: IntroPoem, cfg: IntroConfig,
       document.documentElement.classList.remove('intro-open');
       document.documentElement.classList.add('intro-seen'); // keep it hidden from here on
       document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('visibilitychange', onVisibility);
       onDone?.();
     }, ms);
   };
@@ -200,6 +204,7 @@ export function startIntro(root: HTMLElement, poem: IntroPoem, cfg: IntroConfig,
         if (shown === chars.length) { mode = 'hold'; lastLine.classList.add('written'); }
       }
       if (elapsed >= leaveAt) { leave(); return; }
+      if (soundOn && audio && !audio.paused && !audio.seeking && audio.readyState >= 3) align();
     }
     raf = requestAnimationFrame(frame);
   };
@@ -207,7 +212,6 @@ export function startIntro(root: HTMLElement, poem: IntroPoem, cfg: IntroConfig,
   const setPaused = (p: boolean) => {
     paused = p;
     syncAudio();
-    pauseBtn.setAttribute('aria-pressed', String(p));
     pauseBtn.textContent = p ? 'resume' : 'pause';
     root.classList.toggle('paused', p);
     say(p ? 'paused' : '');
@@ -222,15 +226,16 @@ export function startIntro(root: HTMLElement, poem: IntroPoem, cfg: IntroConfig,
   });
   enterBtn.addEventListener('click', () => leave(true));
 
-  // Keyboard: Escape enters the site; space pauses or resumes; Tab stays inside.
+  // Keyboard: Escape enters the site; space pauses or resumes; m turns sound on or off; Tab stays inside.
   function onKey(e: KeyboardEvent) {
     if (root.hidden || mode === 'leaving') return;
     if (e.key === 'Escape') { e.preventDefault(); leave(true); return; }
     const onButton = (e.target as HTMLElement).tagName === 'BUTTON';
     if ((e.key === ' ' || e.key === 'k') && !onButton) { e.preventDefault(); setPaused(!paused); return; }
+    if ((e.key === 'm' || e.key === 'M') && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); toggleSound(); return; }
     if (e.key === 'Tab') {
       const items = [soundBtn, pauseBtn, skipBtn, enterBtn]
-  .filter((b): b is HTMLButtonElement => b !== null && !b.disabled);      
+        .filter((b): b is HTMLButtonElement => b !== null && !b.disabled);
       const i = items.indexOf(document.activeElement as HTMLButtonElement);
       e.preventDefault();
       items[(i + (e.shiftKey ? items.length - 1 : 1)) % items.length].focus();

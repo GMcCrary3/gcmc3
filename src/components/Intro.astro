@@ -23,13 +23,14 @@ for (const l of poem.lines) {
   </div>
   <div class="intro-stage" data-intro-stage aria-hidden="true"></div>
   <div class="intro-controls" role="group" aria-label="opening controls">
-<button type="button" data-intro-sound aria-pressed="false">sound on</button>
-<audio data-intro-audio src="/unfinished-thought.mp3" preload="auto" hidden></audio>
-    <button type="button" data-intro-pause aria-pressed="false" aria-keyshortcuts="Space">pause</button>
+    <button type="button" data-intro-sound aria-keyshortcuts="M">sound on</button>
+    <button type="button" data-intro-pause aria-keyshortcuts="Space">pause</button>
     <button type="button" data-intro-skip>skip</button>
     <button type="button" data-intro-enter aria-keyshortcuts="Escape">enter site</button>
   </div>
   <p class="visually-hidden" aria-live="polite" data-intro-status></p>
+  <!-- "unfinished thought", by the artist. Silent until the visitor turns sound on. -->
+  <audio data-intro-audio src="/unfinished-thought.mp3" preload="none"></audio>
 </div>
 
 <script>
@@ -107,8 +108,8 @@ for (const l of poem.lines) {
     font-family: var(--sans);
     font-size: 0.75rem;
     letter-spacing: 0.14em;
-    text-transform: lowercase;    
-color: rgba(255, 255, 255, 0.72);
+    text-transform: lowercase;
+    color: rgba(255, 255, 255, 0.72);
     background: none;
     border: 0;
     padding: 0.75rem 0.25rem;
